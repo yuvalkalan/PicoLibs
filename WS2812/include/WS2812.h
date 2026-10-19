@@ -15,11 +15,14 @@
 class WS2812
 {
 public:
+    /**
+     * @brief 24-bit RGB color representation for WS2812 pixels.
+     */
     struct __attribute__((packed)) RGB
     {
-        uint8_t r;
-        uint8_t g;
-        uint8_t b;
+        uint8_t r; ///< Red channel intensity (0-255)
+        uint8_t g; ///< Green channel intensity (0-255)
+        uint8_t b; ///< Blue channel intensity (0-255)
 
         constexpr RGB(uint8_t red, uint8_t green, uint8_t blue) : r(red), g(green), b(blue) {}
         constexpr RGB() : r(0), g(0), b(0) {}

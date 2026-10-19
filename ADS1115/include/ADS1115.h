@@ -14,6 +14,13 @@
 #define ADS1115_REG_POINTER_LO_THRESH 0x02
 #define ADS1115_REG_POINTER_HI_THRESH 0x03
 
+/**
+ * @brief Driver class for the ADS1115 16-bit 4-channel analog-to-digital converter (ADC).
+ * 
+ * Inherits from HighI2C to provide single-ended and differential analog voltage
+ * readings, configurable gain amplifier (PGA), selectable data rates (8-860 SPS),
+ * and digital comparator threshold support over I2C.
+ */
 class ADS1115 : public HighI2C
 {
 public:
@@ -127,29 +134,80 @@ private:
     ConfigRegister m_config;
 
 public:
+    /**
+     * @brief Constructs an ADS1115 ADC driver instance.
+     * @param i2c Hardware I2C port (i2c0 or i2c1).
+     * @param sda GPIO pin number for SDA line.
+     * @param scl GPIO pin number for SCL line.
+     * @param baudrate I2C clock speed in Hz (e.g. 400000 for 400kHz fast mode).
+     * @param address I2C address of ADS1115 (default 0x48 with ADDR tied to GND).
+     */
     ADS1115(i2c_inst_t *i2c, uint sda, uint scl, uint baudrate, uint8_t address = ADS1115_ADDRESS_GND);
 
+    /**
+     * @brief Initializes I2C peripheral hardware and GPIO pins.
+     */
     void init();
+
+    /**
+     * @brief Sets the Programmable Gain Amplifier (PGA) full-scale voltage range.
+     * @param gain PGA range enum (e.g. PGA_4_096V, PGA_2_048V).
+     */
     void set_gain(Pga gain);
+
+    /**
+     * @brief Sets ADC sample conversion rate.
+     * @param rate Data rate enum (RATE_8_SPS to RATE_860_SPS).
+     */
     void set_data_rate(DataRate rate);
+
+    /**
+     * @brief Sets device operating mode (Single-shot power down or Continuous conversion).
+     * @param mode Operating mode enum.
+     */
     void set_mode(Mode mode);
 
-    // Reads a single-ended channel (0-3)
+    /**
+     * @brief Reads single-ended raw ADC counts on the specified analog input channel.
+     * @param channel Analog channel index (0 to 3).
+     * @return 16-bit signed conversion value, or -1 on invalid channel.
+     */
     int16_t read_single_ended(uint8_t channel);
 
-    // Reads a differential channel pair
+    /**
+     * @brief Reads differential raw ADC counts across a configured channel pair.
+     * @param mux_config Differential multiplexer configuration enum.
+     * @return 16-bit signed conversion value.
+     */
     int16_t read_differential(Mux mux_config);
 
-    // Helper to convert ADC value to Volts
+    /**
+     * @brief Converts raw 16-bit ADC count into calculated voltage based on current PGA setting.
+     * @param adc_val Raw signed 16-bit reading from read_single_ended() or read_differential().
+     * @return Measured input voltage in Volts.
+     */
     float compute_volts(int16_t adc_val);
 
-    // Configures the comparator behavior
+    /**
+     * @brief Configures digital comparator behavior, polarity, latching, and queue length.
+     * @param mode Traditional or window comparator mode.
+     * @param pol Active-low or active-high ALERT pin polarity.
+     * @param lat Non-latching or latching comparator.
+     * @param que Assert queue count (1, 2, 4 conversions or disabled).
+     */
     void set_comparator_config(CompMode mode, CompPol pol, CompLat lat, CompQue que);
 
-    // Sets the minimum (Lo) and maximum (Hi) thresholds in raw ADC values
+    /**
+     * @brief Sets low and high alert threshold register values.
+     * @param lo_thresh Lower threshold in raw ADC counts.
+     * @param hi_thresh Upper threshold in raw ADC counts.
+     */
     void set_thresholds(int16_t lo_thresh, int16_t hi_thresh);
 
 private:
-    // Gets the delay time in ms needed for the current data rate
+    /**
+     * @brief Calculates required settling delay in milliseconds based on the configured SPS data rate.
+     * @return Delay time in milliseconds.
+     */
     uint32_t get_conversion_delay();
 };

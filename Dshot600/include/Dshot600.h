@@ -105,24 +105,32 @@ public:
 
 public:
     /**
+     * @brief Constructs a DShot600 motor controller instance.
      * @param pio PIO instance (pio0 or pio1)
      * @param sm State Machine index (0-3)
-     * @param pin GPIO pin connected to ESC signal
-     * @param dma_chan DMA channel to use
+     * @param pin GPIO pin connected to ESC signal line
+     * @param dma_chan DMA channel to use (-1 to auto-claim an unused channel)
      */
-    DShot600(PIO pio, uint sm, uint pin, int dma_chan = -1); // use -1 to auto-claim a DMA channel
+    DShot600(PIO pio, uint sm, uint pin, int dma_chan = -1);
 
-    // Initializes PIO, DMA, and GPIO
+    /**
+     * @brief Initializes PIO state machine, programs clock divisor, loads PIO program,
+     *        and sets up DMA ring wrapping channel.
+     */
     void init();
 
-    // Starts the continuous DMA transfer
+    /**
+     * @brief Starts continuous DMA circular burst transmission of DShot frames to ESC.
+     */
     void start();
 
-    // Stops the DMA transfer and resets PIO
+    /**
+     * @brief Stops the DMA transfer and halts the PIO state machine.
+     */
     void stop();
 
     /**
-     * Sets the target throttle value. Updates in memory instantly;
+     * @brief Sets the target throttle value. Updates in memory instantly;
      * the DMA automatically picks it up on the next frame.
      * @param throttle 0 = Disarmed. 48-2047 = Throttle (0-100%).
      *                 1-47 = Special commands (3D mode, save settings, etc).
@@ -131,6 +139,12 @@ public:
     void set_throttle(uint16_t throttle, bool telemetry = false);
 
 private:
+    /**
+     * @brief Encodes 11-bit throttle/command value and telemetry flag with a 4-bit CRC checksum.
+     * @param value 11-bit command or throttle value (0-2047).
+     * @param telemetry Telemetry request bit.
+     * @return 16-bit DShot frame formatted for PIO FIFO.
+     */
     uint16_t encode_packet(uint16_t value, bool telemetry);
 
     PIO m_pio;
