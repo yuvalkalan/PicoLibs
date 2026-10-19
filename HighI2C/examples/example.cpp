@@ -49,9 +49,18 @@ int main()
     const uint8_t TARGET_ADDR = 0x68; // Example target device address
 
     printf("Starting HighI2C wrapper example on I2C0 (SDA: %u, SCL: %u)...\n", SDA_PIN, SCL_PIN);
+    printf("Is I2C0 bus initialized before first dev? %s\n", HighI2C::is_bus_initialized(i2c0) ? "yes" : "no");
 
+    // First device on i2c0: performs hardware bus init
     ExampleI2CDevice dev(i2c0, TARGET_ADDR, SDA_PIN, SCL_PIN, 400000);
     dev.init();
+    printf("Is I2C0 bus initialized after first dev? %s\n", HighI2C::is_bus_initialized(i2c0) ? "yes" : "no");
+
+    // Second device sharing the same i2c0 bus: automatically skips hardware bus re-initialization
+    const uint8_t TARGET_ADDR_2 = 0x69;
+    ExampleI2CDevice dev2(i2c0, TARGET_ADDR_2, SDA_PIN, SCL_PIN, 400000);
+    dev2.init(); // Safely no-ops peripheral init, prevents bus glitch
+    printf("Second device on I2C0 initialized without bus reset.\n");
 
     printf("Writing single byte to register 0x10...\n");
     dev.write_device_register(0x10, 0x55);

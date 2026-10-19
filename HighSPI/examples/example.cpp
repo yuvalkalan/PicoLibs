@@ -55,33 +55,42 @@ int main()
     const uint PIN_MOSI = 19;
     const uint BAUDRATE = 10000000; // 10 MHz
 
-    printf("Starting HighSPI wrapper example on SPI0 (MISO: %u, CSn: %u, SCK: %u, MOSI: %u)...\n",
-           PIN_MISO, PIN_CSN, PIN_SCK, PIN_MOSI);
+    printf("Starting HighSPI wrapper example on SPI0 (MISO: %u, SCK: %u, MOSI: %u)...\n",
+           PIN_MISO, PIN_SCK, PIN_MOSI);
+    printf("Is SPI0 bus initialized before first dev? %s\n", HighSPI::is_bus_initialized(spi0) ? "yes" : "no");
 
-    ExampleSPIDevice dev(spi0, PIN_MISO, PIN_CSN, PIN_SCK, PIN_MOSI, BAUDRATE);
-    dev.init();
+    // First device on spi0 with CSn on pin 17
+    ExampleSPIDevice dev1(spi0, PIN_MISO, PIN_CSN, PIN_SCK, PIN_MOSI, BAUDRATE);
+    dev1.init();
+    printf("Is SPI0 bus initialized after first dev? %s\n", HighSPI::is_bus_initialized(spi0) ? "yes" : "no");
+
+    // Second device sharing spi0 with its own CSn on pin 20
+    const uint PIN_CSN_DEV2 = 20;
+    ExampleSPIDevice dev2(spi0, PIN_MISO, PIN_CSN_DEV2, PIN_SCK, PIN_MOSI, BAUDRATE);
+    dev2.init(); // Safely skips SPI clock/pin reinit, only configures dev2's CSn pin to high
+    printf("Second SPI device initialized with independent CSn (pin %u) without bus reset.\n", PIN_CSN_DEV2);
 
     // 1. Send single-byte command strobe (e.g. Reset or NOP)
-    printf("Sending strobe command 0x3D (NOP)...\n");
-    uint8_t status = dev.send_strobe(0x3D);
+    printf("Sending strobe command 0x3D (NOP) to dev1...\n");
+    uint8_t status = dev1.send_strobe(0x3D);
     printf("Status byte response: 0x%02X\n", status);
 
     // 2. Write and read a single configuration register
     printf("Writing 0xAA to register 0x05...\n");
-    dev.write_register(0x05, 0xAA);
+    dev1.write_register(0x05, 0xAA);
 
     printf("Reading from register 0x05...\n");
-    uint8_t reg_val = dev.read_register(0x05);
+    uint8_t reg_val = dev1.read_register(0x05);
     printf("Register 0x05 value: 0x%02X\n", reg_val);
 
     // 3. Perform a burst write and read
     uint8_t tx_burst[4] = {0x10, 0x20, 0x30, 0x40};
     printf("Writing 4-byte burst payload to address 0x15...\n");
-    dev.write_buffer(0x15, tx_burst, sizeof(tx_burst));
+    dev1.write_buffer(0x15, tx_burst, sizeof(tx_burst));
 
     uint8_t rx_burst[4] = {0};
     printf("Reading 4-byte burst from address 0x15...\n");
-    dev.read_buffer(0x15, rx_burst, sizeof(rx_burst));
+    dev1.read_buffer(0x15, rx_burst, sizeof(rx_burst));
 
     printf("Received burst: [0x%02X, 0x%02X, 0x%02X, 0x%02X]\n",
            rx_burst[0], rx_burst[1], rx_burst[2], rx_burst[3]);

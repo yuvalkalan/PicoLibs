@@ -1,16 +1,26 @@
 #pragma once
 #include "pico/stdlib.h"
 #include "hardware/i2c.h"
+#include "hardware/sync.h"
 #include <cstring>
+
+#ifndef NUM_I2CS
+#define NUM_I2CS 2
+#endif
 
 /**
  * @brief Reusable high-level I2C hardware wrapper class.
  * 
  * Provides safe, convenient single-byte and burst read/write transactions,
  * peripheral initialization, and GPIO pull-up configuration on the RP2040/RP2350.
+ * Automatically tracks bus initialization state to initialize the physical bus
+ * only once across multiple device instances.
  */
 class HighI2C
 {
+private:
+    static bool s_bus_initialized[NUM_I2CS];
+
 protected:
     i2c_inst_t *m_i2c;      ///< Pointer to hardware I2C peripheral instance (i2c0 or i2c1)
     uint8_t m_device_address; ///< 7-bit target device I2C address
@@ -55,10 +65,26 @@ protected:
      */
     void read_burst(uint8_t reg_address, uint8_t *buffer, size_t bytes);
 
+public:
     /**
      * @brief Initializes hardware I2C peripheral at configured baud rate, sets pin functions, and enables internal pull-ups.
+     *        Only initializes the physical bus on the first run; subsequent calls for the same bus are safely skipped unless force is true.
+     * @param force If true, forces re-initialization of the I2C peripheral and GPIO pins even if already initialized.
      */
-    void init_i2c();
+    void init_i2c(bool force = false);
+
+    /**
+     * @brief Checks if the given hardware I2C bus has already been initialized.
+     * @param i2c Pointer to hardware I2C instance (i2c0 or i2c1).
+     * @return true if the bus has been initialized, false otherwise.
+     */
+    static bool is_bus_initialized(i2c_inst_t *i2c);
+
+    /**
+     * @brief Resets the initialization tracking state for the specified I2C bus.
+     * @param i2c Pointer to hardware I2C instance (i2c0 or i2c1).
+     */
+    static void reset_bus_state(i2c_inst_t *i2c);
 
 public:
     /**

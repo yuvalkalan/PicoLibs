@@ -44,21 +44,51 @@ void HighSPI::read_burst(uint8_t address, uint8_t *buffer, uint8_t bytes)
     deselect();
 }
 
+bool HighSPI::s_bus_initialized[NUM_SPIS] = {false, false};
+
 HighSPI::HighSPI(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi, uint baudrate)
     : m_spi(spi), m_miso(miso), m_csn(csn), m_sck(sck), m_mosi(mosi), m_baudrate(baudrate)
 {
 }
 
-void HighSPI::init_spi()
+void HighSPI::init_spi(bool force)
 {
-    // Initialize SPI port
-    spi_init(m_spi, m_baudrate);
-    gpio_set_function(m_miso, GPIO_FUNC_SPI);
-    gpio_set_function(m_mosi, GPIO_FUNC_SPI);
-    gpio_set_function(m_sck, GPIO_FUNC_SPI);
+    uint idx = (m_spi == spi1) ? 1 : 0;
+    bool should_init_bus = false;
 
-    // Configure Chip Select (CS) pin
+    uint32_t ints = save_and_disable_interrupts();
+    if (!s_bus_initialized[idx] || force)
+    {
+        s_bus_initialized[idx] = true;
+        should_init_bus = true;
+    }
+    restore_interrupts(ints);
+
+    if (should_init_bus)
+    {
+        // Initialize shared SPI bus peripheral and shared pins (MISO, MOSI, SCK)
+        spi_init(m_spi, m_baudrate);
+        gpio_set_function(m_miso, GPIO_FUNC_SPI);
+        gpio_set_function(m_mosi, GPIO_FUNC_SPI);
+        gpio_set_function(m_sck, GPIO_FUNC_SPI);
+    }
+
+    // Configure Chip Select (CS) pin for this specific device instance (always required)
     gpio_init(m_csn);
     gpio_set_dir(m_csn, GPIO_OUT);
     deselect();
+}
+
+bool HighSPI::is_bus_initialized(spi_inst_t *spi)
+{
+    uint idx = (spi == spi1) ? 1 : 0;
+    return s_bus_initialized[idx];
+}
+
+void HighSPI::reset_bus_state(spi_inst_t *spi)
+{
+    uint idx = (spi == spi1) ? 1 : 0;
+    uint32_t ints = save_and_disable_interrupts();
+    s_bus_initialized[idx] = false;
+    restore_interrupts(ints);
 }

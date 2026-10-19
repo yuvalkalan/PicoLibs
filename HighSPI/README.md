@@ -16,6 +16,7 @@ It serves as the base class for transceiver drivers including `CC1101` and `E01C
 
 ## Features
 
+- **Safe Single-Run Bus Initialization**: Automatically tracks physical bus state (`spi0` / `spi1`) in an interrupt-safe manner; shared peripheral clock and MISO/MOSI/SCK pin muxing are initialized only on the first call, while each device instance's dedicated CSn pin is always safely initialized and driven high (inactive).
 - **Extensible Base Architecture**: Designed for inheritance by SPI sensor and transceiver drivers.
 - **Automated Chip Select (CSn)**: Handles active-low assertion (`select()`) and release (`deselect()`) around every transaction.
 - **Hardware Strobe Support**: Transmits a single command byte and simultaneously captures the status response byte (`strobe()`).
@@ -34,9 +35,9 @@ Raspberry Pi Pico               SPI Target Device
 3V3 (Pin 36)        --------->  VCC (Power)
 GND (Pin 38)        --------->  GND
 GPIO x (MISO / RX)  <---------  MISO / SDO / SO
-GPIO y (CSn)        --------->  CSn / SS (Active-low)
-GPIO z (SCK)        --------->  SCK / CLK
-GPIO w (MOSI / TX)  --------->  MOSI / SDI / SI
+GPIO y (CSn)        --------->  CSn / SS (Active-low, per-device)
+GPIO z (SCK)        --------->  SCK / CLK (Shared bus)
+GPIO w (MOSI / TX)  --------->  MOSI / SDI / SI (Shared bus)
 ```
 
 ---
@@ -72,12 +73,27 @@ HighSPI(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi, uint baudrate
 - `mosi`: GPIO pin assigned to MOSI (TX).
 - `baudrate`: Target clock frequency in Hz (e.g. `10000000` for 10 MHz).
 
-### Methods (Protected)
+### Methods (Public)
 
 ```cpp
-void init_spi();
+void init_spi(bool force = false);
 ```
-Initializes the SPI peripheral, configures GPIO functions for MISO, MOSI, and SCK, and sets CSn as an output driven high (inactive).
+Initializes the physical SPI peripheral and MISO/MOSI/SCK pins on the first run for the designated SPI bus (`spi0` or `spi1`). Always initializes and deasserts the instance's `csn` pin to ensure bus stability.
+- **First call for a bus**: Configures SPI baud rate, pin muxing, and CSn.
+- **Subsequent calls on the same bus**: Skips re-initializing shared SPI hardware, only configures the calling instance's CSn pin.
+- **`force = true`**: Forces re-initialization of the shared SPI hardware peripheral even if previously initialized.
+
+```cpp
+static bool is_bus_initialized(spi_inst_t *spi);
+```
+Returns `true` if the specified hardware SPI bus (`spi0` or `spi1`) has already been initialized.
+
+```cpp
+static void reset_bus_state(spi_inst_t *spi);
+```
+Resets the initialization tracker for the specified bus.
+
+### Methods (Protected)
 
 ```cpp
 uint8_t strobe(uint8_t cmd);

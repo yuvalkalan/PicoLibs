@@ -12,7 +12,7 @@ Writing reliable I2C sensor drivers directly with low-level SDK calls often lead
 
 ## Features
 
-- **Extensible Base Architecture**: Designed for inheritance by specific sensor and peripheral driver classes.
+- **Automatic Safe Single-Run Bus Initialization**: Tracks hardware bus initialization state (`i2c0`, `i2c1`). When multiple sensors or devices share the same I2C bus, calling `init_i2c()` only initializes the peripheral hardware and GPIO lines on the first call, preventing disruptive re-initialization.
 - **Convenient Transaction Primitives**:
   - `write_command()`: Transmits raw opcode without register pointers.
   - `write_single_byte()`: Writes an 8-bit value to a target register in a single continuous frame.
@@ -66,12 +66,27 @@ HighI2C(i2c_inst_t *i2c, uint8_t device_address, uint sda, uint scl, uint baudra
 - `scl`: GPIO pin number for SCL line.
 - `baudrate`: Clock speed in Hz (e.g. `100000` for 100 kHz standard mode, `400000` for 400 kHz fast mode).
 
-### Methods (Protected)
+### Bus Initialization & State Query
 
 ```cpp
-void init_i2c();
+void init_i2c(bool force = false);
 ```
-Initializes the I2C peripheral at the specified baud rate, sets pin functions to `GPIO_FUNC_I2C`, and enables internal pull-ups on both pins.
+Initializes the physical I2C peripheral at the specified baud rate, sets pin functions to `GPIO_FUNC_I2C`, and enables internal pull-ups.
+- **First call for a bus** (`i2c0` or `i2c1`): Configures the peripheral and pins.
+- **Subsequent calls on the same bus**: Safely skipped with zero bus disturbance.
+- **`force = true`**: Forces re-initialization of the hardware bus even if previously initialized.
+
+```cpp
+static bool is_bus_initialized(i2c_inst_t *i2c);
+```
+Returns `true` if the specified hardware I2C bus (`i2c0` or `i2c1`) has already been initialized.
+
+```cpp
+static void reset_bus_state(i2c_inst_t *i2c);
+```
+Resets the initialization tracker for the specified bus.
+
+### Methods (Protected)
 
 ```cpp
 void write_command(uint8_t cmd);

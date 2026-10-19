@@ -1,15 +1,25 @@
 #pragma once
 #include "pico/stdlib.h"
 #include "hardware/spi.h"
+#include "hardware/sync.h"
+
+#ifndef NUM_SPIS
+#define NUM_SPIS 2
+#endif
 
 /**
  * @brief Reusable high-level SPI hardware wrapper class.
  * 
  * Provides CSn assertion/deassertion, single byte strobes, single byte and burst
  * read/write transactions, and SPI peripheral initialization on the RP2040/RP2350.
+ * Automatically tracks bus initialization state to initialize the physical bus
+ * only once across multiple device instances.
  */
 class HighSPI
 {
+private:
+    static bool s_bus_initialized[NUM_SPIS];
+
 protected:
     spi_inst_t *m_spi;                 ///< Pointer to hardware SPI peripheral instance (spi0 or spi1)
     uint m_baudrate;                   ///< SPI clock frequency in Hz
@@ -53,11 +63,27 @@ protected:
      */
     void read_burst(uint8_t address, uint8_t *buffer, uint8_t bytes);
 
+public:
     /**
      * @brief Initializes SPI peripheral, sets pin GPIO functions for MISO/MOSI/SCK,
      *        configures CSn as GPIO output and sets it to deasserted (high).
+     *        Only initializes the shared SPI bus once; subsequent calls only configure this instance's CSn pin unless force is true.
+     * @param force If true, forces re-initialization of the shared SPI bus even if already initialized.
      */
-    void init_spi();
+    void init_spi(bool force = false);
+
+    /**
+     * @brief Checks if the given hardware SPI bus has already been initialized.
+     * @param spi Pointer to hardware SPI instance (spi0 or spi1).
+     * @return true if the bus has been initialized, false otherwise.
+     */
+    static bool is_bus_initialized(spi_inst_t *spi);
+
+    /**
+     * @brief Resets the initialization tracking state for the specified SPI bus.
+     * @param spi Pointer to hardware SPI instance (spi0 or spi1).
+     */
+    static void reset_bus_state(spi_inst_t *spi);
 
 protected: // helper functions (use as macros)
     /** @brief Asserts Chip Select pin low (active). */
