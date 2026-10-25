@@ -54,21 +54,22 @@ bool TCPCC1101::can_transmit()
 
 void TCPCC1101::calibrate_tx_speed()
 {
+    constexpr int TEST_COUNTER = 10;
     ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     // fill the tx buffer with blob and mesure time
     Packet packet;
     packet.header.length = CC1101_MAX_PACKET_LENGTH;
     auto start_time_us = get_absolute_time();
     fstxon_workmode();
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < TEST_COUNTER; i++)
     {
         send_packet(packet);
     }
     wait_finish_tx();
     receive_workmode();
     auto end_time_us = get_absolute_time();
-    m_tx_timeout_us = (uint32_t)((end_time_us - start_time_us) / 10);
-    Logger::print(LogLevel::DEBUG, "tx timeout: %d us\n", m_tx_timeout_us);
+    m_tx_timeout_us = (uint32_t)((end_time_us - start_time_us) / TEST_COUNTER);
+    Logger::print(LogLevel::DEBUG, "TCPCC1101 tx timeout: %d us\n", m_tx_timeout_us);
 }
 
 uint16_t TCPCC1101::check_bytes_received()

@@ -2,14 +2,19 @@
 #include "pico/stdlib.h"
 #include "hardware/spi.h"
 #include "hardware/sync.h"
+#include "hardware/gpio.h"
 
 #ifndef NUM_SPIS
 #define NUM_SPIS 2
 #endif
 
+#ifndef HIGHSPI_PIN_UNUSED
+#define HIGHSPI_PIN_UNUSED ((uint) - 1)
+#endif
+
 /**
  * @brief Reusable high-level SPI hardware wrapper class.
- * 
+ *
  * Provides CSn assertion/deassertion, single byte strobes, single byte and burst
  * read/write transactions, and SPI peripheral initialization on the RP2040/RP2350.
  * Automatically tracks bus initialization state to initialize the physical bus
@@ -17,6 +22,9 @@
  */
 class HighSPI
 {
+public:
+    static constexpr uint PIN_UNUSED = HIGHSPI_PIN_UNUSED;
+
 private:
     static bool s_bus_initialized[NUM_SPIS];
 
@@ -65,8 +73,8 @@ protected:
 
 public:
     /**
-     * @brief Initializes SPI peripheral, sets pin GPIO functions for MISO/MOSI/SCK,
-     *        configures CSn as GPIO output and sets it to deasserted (high).
+     * @brief Initializes SPI peripheral, sets pin GPIO functions for MISO/MOSI/SCK (if assigned),
+     *        configures CSn as GPIO output and sets it to deasserted (high) if assigned.
      *        Only initializes the shared SPI bus once; subsequent calls only configure this instance's CSn pin unless force is true.
      * @param force If true, forces re-initialization of the shared SPI bus even if already initialized.
      */
@@ -86,20 +94,37 @@ public:
     static void reset_bus_state(spi_inst_t *spi);
 
 protected: // helper functions (use as macros)
-    /** @brief Asserts Chip Select pin low (active). */
-    __always_inline void select() { gpio_put(m_csn, 0); }
-    /** @brief Deasserts Chip Select pin high (inactive). */
-    __always_inline void deselect() { gpio_put(m_csn, 1); }
+    /** @brief Asserts Chip Select pin low (active) if assigned. */
+    __always_inline void select()
+    {
+        if (m_csn != HIGHSPI_PIN_UNUSED)
+            gpio_put(m_csn, 0);
+    }
+    /** @brief Deasserts Chip Select pin high (inactive) if assigned. */
+    __always_inline void deselect()
+    {
+        if (m_csn != HIGHSPI_PIN_UNUSED)
+            gpio_put(m_csn, 1);
+    }
 
 public:
     /**
-     * @brief Constructs a HighSPI wrapper instance.
+     * @brief Constructs a HighSPI wrapper instance with all pin assignments.
      * @param spi Hardware SPI peripheral instance (spi0 or spi1).
-     * @param miso GPIO pin for MISO / RX.
-     * @param csn GPIO pin for Chip Select (active-low).
+     * @param miso GPIO pin for MISO / RX (or PIN_UNUSED if not used).
+     * @param csn GPIO pin for Chip Select (active-low, or PIN_UNUSED if not used).
      * @param sck GPIO pin for SPI Clock.
      * @param mosi GPIO pin for MOSI / TX.
      * @param baudrate SPI clock frequency in Hz (e.g. 10000000 for 10MHz).
      */
     HighSPI(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi, uint baudrate);
+
+    /**
+     * @brief Constructs a HighSPI wrapper instance for transmit-only SPI without CS or MISO.
+     * @param spi Hardware SPI peripheral instance (spi0 or spi1).
+     * @param sck GPIO pin for SPI Clock.
+     * @param mosi GPIO pin for MOSI / TX.
+     * @param baudrate SPI clock frequency in Hz.
+     */
+    HighSPI(spi_inst_t *spi, uint sck, uint mosi, uint baudrate);
 };

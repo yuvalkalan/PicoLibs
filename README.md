@@ -6,7 +6,7 @@ High-performance, modern C++ libraries for the Raspberry Pi Pico and Pico 2 (RP2
 
 ## Overview
 
-**PicoLibs** is a modular collection of 20 optimized, production-ready C++ libraries for robotics, autonomous drones, long-range RF communications, digital motor actuation, navigation, and hardware management.
+**PicoLibs** is a modular collection of 21 optimized, production-ready C++ libraries for robotics, autonomous drones, long-range RF communications, digital motor actuation, navigation, and hardware management.
 
 Every library in this repository is designed with:
 - **Zero-Copy & Non-Blocking Architectures**: Heavy use of RP2040/RP2350 Programmable I/O (PIO) and Direct Memory Access (DMA) to liberate CPU cores for control algorithms.
@@ -35,7 +35,7 @@ The repository is organized into five functional domains:
 | :--- | :--- | :--- |
 | [**CC1101**](CC1101/README.md) | Texas Instruments Sub-1GHz RF transceiver (315/434/868/915 MHz) with packet engine and hardware filtering. | SPI, GPIO |
 | [**TCPCC1101**](TCPCC1101/README.md) | Reliable TCP-like transport layer over CC1101 featuring 3-way handshakes, fragmentation, and automatic retransmissions. | SPI, Multicore |
-| [**AckCC1101**](AckCC1101/README.md) | Connectionless, unsequenced datagram protocol over CC1101 with automatic ACK/ARQ retransmissions and strict packet bounds. | SPI, Multicore |
+| [**AckCC1101**](AckCC1101/README.md) | Connectionless, unsequenced single-shot datagram protocol over CC1101 with acknowledgment tracking (no retries) and strict packet bounds. | SPI, Multicore |
 | [**E01C2G4M27D**](E01C2G4M27D/README.md) | High-power 2.4GHz nRF24L01+ transceiver with PA+LNA front-end and Enhanced ShockBurst™ protocol. | SPI, GPIO |
 
 ### 3. Navigation & Analog Sensing
@@ -64,6 +64,7 @@ The repository is organized into five functional domains:
 | [**UniqueID**](UniqueID/README.md) | Reads factory 64-bit hardware flash ID for dynamic board role configuration (e.g. Server vs. Client). | Unique ID |
 | [**LedControl**](LedControl/README.md) | Non-blocking, thread-safe onboard LED blinker for status signaling and heartbeats. | GPIO, Timer |
 | [**WS2812**](WS2812/README.md) | Non-blocking addressable RGB LED (WS2812 / NeoPixel) driver using PIO and DMA with predefined color palettes. | PIO, DMA |
+| [**ST7789**](ST7789/README.md) | High-performance ST7789 TFT LCD driver using HighSPI, non-blocking DMA updates, and dirty-rectangle tracking. | SPI, DMA |
 
 ---
 
@@ -91,6 +92,7 @@ graph TD
     subgraph Sensing & Actuation
         ADS1115 --> HighI2C
         WS2812 --> HighPIO
+        ST7789 --> HighSPI
     end
 
     subgraph System

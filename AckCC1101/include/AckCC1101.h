@@ -1,14 +1,16 @@
 /**
  * @file AckCC1101.h
- * @brief Connectionless, unsequenced datagram protocol with automatic acknowledgments (ACK/ARQ) over CC1101 RF.
+ * @brief Connectionless, unsequenced datagram protocol with acknowledgment checking over CC1101 RF.
  *
  * AckCC1101 operates similarly to UDP with acknowledgments. It is connectionless (no 3-way handshake)
  * and unsequenced (packets are delivered immediately without reordering or stream reassembly).
- * Packets are automatically retransmitted up to N times if an acknowledgment is not received,
- * after which the packet is dropped without dropping connection state.
+ *
+ * Packets are transmitted exactly ONCE with NO RETRIES. The sender tracks outgoing packets and checks
+ * for acknowledgments (ACKs) sent back by the receiver. If an acknowledgment is not received within
+ * the timeout window, the packet is cleared without retransmission.
  *
  * Large packets are NOT split into smaller ones; attempting to send more data than can fit in
- * a single CC1101 packet raises an error and drops the transmission.
+ * a single CC1101 packet raises an error and rejects the transmission.
  */
 
 #pragma once
@@ -22,15 +24,15 @@
 #include <unordered_map>
 #include <algorithm>
 
-#define ACK_CC1101_MAX_RETRIES 20
+#define ACK_CC1101_DEFAULT_TIMEOUT_MS 20
 #define ACK_CC1101_TRANSMIT_TIMEOUT_FACTOR 3
 #define ACK_CC1101_RTO_FACTOR (ACK_CC1101_TRANSMIT_TIMEOUT_FACTOR * 2)
 
 /**
  * @brief Maximum user payload size in bytes that fits in a single unfragmented CC1101 packet.
- * Calculated as CC1101_MAX_PACKET_LENGTH (62) - header bytes following length byte (sizeof(AckCC1101::AckPacketHeader) - 1 = 5) = 57 bytes.
+ * Calculated as CC1101_MAX_PACKET_LENGTH (62) - header bytes following length byte (5) = 57 bytes.
  */
-#define ACK_MAX_PAYLOAD_SIZE CC1101_MAX_PACKET_LENGTH - sizeof(AckCC1101::AckPacketHeader) + 1
+#define ACK_MAX_PAYLOAD_SIZE (CC1101_MAX_PACKET_LENGTH - sizeof(AckCC1101::AckPacketHeader) + 1)
 
 class AckCC1101 : public CC1101
 {
@@ -40,11 +42,12 @@ public:
      */
     enum class Error : uint8_t
     {
-        NONE = 0,            ///< No error
-        PAYLOAD_TOO_LARGE,   ///< Attempted to send payload exceeding single CC1101 packet capacity
-        INVALID_DESTINATION, ///< No destination address provided or configured
-        TRANSMIT_FAILED,     ///< Hardware transmission failed
-        RETRY_LIMIT_EXCEEDED ///< Retries exhausted without receiving ACK; packet dropped
+        NONE = 0,               ///< No error
+        PAYLOAD_TOO_LARGE,      ///< Attempted to send payload exceeding single CC1101 packet capacity
+        INVALID_DESTINATION,    ///< No destination address provided or configured
+        TRANSMIT_FAILED,        ///< Hardware transmission failed
+        ACK_TIMEOUT,            ///< No ACK received within timeout window (packet was sent once, not retried)
+        RETRY_LIMIT_EXCEEDED = ACK_TIMEOUT ///< Maintained for backward compatibility
     };
 
     /**
@@ -52,10 +55,10 @@ public:
      */
     struct __attribute__((packed)) AckFlags
     {
-        bool ack : 1;         ///< 1 if this is an ACK packet, 0 for DATA packet
-        bool rssi_low : 1;    ///< Receiver RSSI below low threshold
-        bool rssi_high : 1;   ///< Receiver RSSI above high threshold
-        uint8_t reserved : 5; ///< Reserved for future extensions
+        bool ack : 1;           ///< 1 if this is an ACK packet, 0 for DATA packet
+        bool rssi_low : 1;      ///< Receiver RSSI below low threshold
+        bool rssi_high : 1;     ///< Receiver RSSI above high threshold
+        uint8_t reserved : 5;   ///< Reserved for future extensions
     };
 
     /**
@@ -64,8 +67,8 @@ public:
      */
     struct __attribute__((packed)) AckPacketHeader : public CC1101::PacketHeader
     {
-        AckFlags flags = {0}; ///< Packet control flags
-        uint16_t id = 0;      ///< Unique transaction/packet ID (or acknowledged ID for ACK)
+        AckFlags flags = {0};   ///< Packet control flags
+        uint16_t id = 0;        ///< Unique transaction/packet ID (or acknowledged ID for ACK)
     };
 
     /**
@@ -82,17 +85,17 @@ public:
      */
     struct __attribute__((packed)) Msg
     {
-        uint8_t length = 0;                       ///< Payload length in bytes (<= ACK_MAX_PAYLOAD_SIZE)
-        uint8_t sender_addr = 0;                  ///< Node address of transmitter
-        int8_t rssi = 0;                          ///< Received signal strength in dBm
-        uint8_t data[ACK_MAX_PAYLOAD_SIZE] = {0}; ///< Datagram payload buffer
+        uint8_t length = 0;                                ///< Payload length in bytes (<= ACK_MAX_PAYLOAD_SIZE)
+        uint8_t sender_addr = 0;                           ///< Node address of transmitter
+        int8_t rssi = 0;                                   ///< Received signal strength in dBm
+        uint8_t data[ACK_MAX_PAYLOAD_SIZE] = {0};          ///< Datagram payload buffer
     };
 
 private:
-    struct OutgoingPacketHandler
+    struct AwaitingAck
     {
-        AckPacket packet;
-        uint8_t retries = 0;
+        uint8_t rx_addr;
+        absolute_time_t sent_time;
     };
 
     struct PendingAck
@@ -103,10 +106,14 @@ private:
 
 private:
     uint8_t m_target_addr = 0;
-    uint8_t m_max_retries = ACK_CC1101_MAX_RETRIES;
+    uint32_t m_ack_timeout_us = ACK_CC1101_DEFAULT_TIMEOUT_MS * 1000;
     volatile Error m_last_error = Error::NONE;
 
     volatile uint16_t m_next_packet_id = 0;
+    volatile uint16_t m_last_sent_id = 0;
+    volatile uint16_t m_last_acked_id = 0;
+    volatile bool m_last_sent_acked = false;
+
     volatile uint32_t m_tx_timeout_us = 0;
     volatile absolute_time_t m_last_receive_us = 0;
     volatile absolute_time_t m_last_transmit_us = 0;
@@ -114,7 +121,8 @@ private:
 
     volatile int8_t m_rx_power_dbm = CC1101_RSSI_TARGET_BOTTOM;
 
-    std::unordered_map<uint16_t, OutgoingPacketHandler> m_sending_packets;
+    std::queue<AckPacket> m_tx_queue;
+    std::unordered_map<uint16_t, AwaitingAck> m_awaiting_acks;
     std::vector<PendingAck> m_pending_acks;
     std::queue<Msg> m_received_msgs;
     std::vector<uint16_t> m_recent_rx_ids;
@@ -134,7 +142,7 @@ public:
     void init() override;
 
     /**
-     * @brief Sends a datagram to the specified destination address with automatic ACK retries.
+     * @brief Sends a datagram to the specified destination address once with no retries.
      * @param rx_addr Destination radio address.
      * @param msg Datagram message containing length and payload.
      * @return true if queued successfully, false if payload exceeds packet limits.
@@ -142,14 +150,14 @@ public:
     bool send(uint8_t rx_addr, const Msg &msg);
 
     /**
-     * @brief Sends a datagram to the default target address with automatic ACK retries.
+     * @brief Sends a datagram to the default target address once with no retries.
      * @param msg Datagram message containing length and payload.
      * @return true if queued successfully, false on error.
      */
     bool send(const Msg &msg);
 
     /**
-     * @brief Sends raw buffer payload to the specified destination address.
+     * @brief Sends raw buffer payload to the specified destination address once with no retries.
      * @param rx_addr Destination radio address.
      * @param data Pointer to raw data.
      * @param length Number of bytes to send (must be <= ACK_MAX_PAYLOAD_SIZE).
@@ -158,7 +166,7 @@ public:
     bool send(uint8_t rx_addr, const void *data, uint8_t length);
 
     /**
-     * @brief Sends raw buffer payload to the default target address.
+     * @brief Sends raw buffer payload to the default target address once with no retries.
      * @param data Pointer to raw data.
      * @param length Number of bytes to send (must be <= ACK_MAX_PAYLOAD_SIZE).
      * @return true if queued successfully, false if length exceeds maximum packet size.
@@ -175,7 +183,8 @@ public:
 
     /**
      * @brief Protocol engine tick function. Processes incoming RF packets, generates ACKs,
-     *        and manages retransmissions. Recommended to be run in a loop on Core 1.
+     *        transmits queued packets (single shot), and checks for received ACKs.
+     *        Recommended to be run in a loop on Core 1.
      * @return true under normal operation.
      */
     bool update();
@@ -187,10 +196,34 @@ public:
     bool have_data();
 
     /**
-     * @brief Checks if the transmitter is idle (all packets acknowledged or dropped, no pending ACKs).
-     * @return true if TX queue and pending ACKs are empty.
+     * @brief Checks if the transmitter is completely idle (TX queue empty, no pending ACKs, and no packets awaiting ACK).
+     * @return true if idle and ready for next transmission.
      */
     bool is_idle();
+
+    /**
+     * @brief Checks if the physical transmit queue and pending ACKs are empty, regardless of awaiting ACKs.
+     * @return true if ready to accept another packet into the TX queue.
+     */
+    bool is_tx_idle();
+
+    /**
+     * @brief Checks if an acknowledgment is currently pending for any transmitted packet.
+     * @return true if waiting for an ACK.
+     */
+    bool is_ack_pending();
+
+    /**
+     * @brief Checks if the most recently sent packet has been acknowledged.
+     * @return true if last sent packet was acknowledged.
+     */
+    bool was_last_packet_acked() const;
+
+    /**
+     * @brief Returns the ID of the last successfully acknowledged packet.
+     * @return Transaction ID.
+     */
+    uint16_t get_last_acked_id() const;
 
     /**
      * @brief Clears the incoming message queue.
@@ -198,7 +231,7 @@ public:
     void clear_rx();
 
     /**
-     * @brief Clears the outgoing unacknowledged packet queue.
+     * @brief Clears the outgoing packet queue and awaiting ACK records.
      */
     void clear_tx();
 
@@ -215,16 +248,26 @@ public:
     uint8_t get_target_address() const;
 
     /**
-     * @brief Configures maximum retransmission attempts before dropping an unacknowledged packet.
-     * @param retries Maximum retry count.
+     * @brief Sets the timeout window for checking acknowledgments.
+     * @param timeout_ms Timeout in milliseconds.
      */
-    void set_max_retries(uint8_t retries);
+    void set_ack_timeout_ms(uint32_t timeout_ms);
 
     /**
-     * @brief Returns current maximum retry setting.
-     * @return Retry count.
+     * @brief Returns the current ACK timeout in milliseconds.
+     * @return Timeout in milliseconds.
      */
-    uint8_t get_max_retries() const;
+    uint32_t get_ack_timeout_ms() const;
+
+    /**
+     * @brief Legacy compatibility: retries are disabled (always 0).
+     */
+    void set_max_retries(uint8_t retries) { (void)retries; }
+
+    /**
+     * @brief Legacy compatibility: retries are disabled (always 0).
+     */
+    uint8_t get_max_retries() const { return 0; }
 
     /**
      * @brief Retrieves and resets the last protocol error code.
@@ -241,7 +284,7 @@ public:
 
 public:
     /**
-     * @brief Constructs an AckCC1101 connectionless acknowledged transport instance.
+     * @brief Constructs an AckCC1101 connectionless transport instance.
      * @param spi Hardware SPI instance pointer (spi0 or spi1).
      * @param miso GPIO pin for MISO.
      * @param csn GPIO pin for CSn.

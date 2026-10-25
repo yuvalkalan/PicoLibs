@@ -1,18 +1,18 @@
 # AckCC1101
 
-High-performance, connectionless, and unsequenced datagram transport layer with automatic acknowledgments (UDP-with-ACK / ARQ) built on top of the CC1101 driver for Raspberry Pi Pico (RP2040 / RP2350).
+High-performance, connectionless, unsequenced datagram transport layer with automatic acknowledgment checking (UDP-with-ACK) built on top of the CC1101 driver for Raspberry Pi Pico (RP2040 / RP2350).
 
 ---
 
 ## Overview
 
-**AckCC1101** provides low-latency, reliable datagram communication over Sub-GHz RF without the overhead of connection handshakes or sequence reordering. It operates similarly to UDP with acknowledgments:
+**AckCC1101** provides ultra-low latency datagram communication over Sub-GHz RF without connection handshakes, sequence stalls, or retransmission delays:
 
-- **Connectionless**: No 3-way handshake (`SYN`/`ACK`) required. Transmit immediately to any target address without connection establishment.
+- **Connectionless**: No 3-way handshake (`SYN`/`ACK`) required. Transmit immediately to any target address without establishing a session.
 - **Unsequenced Delivery**: Packets are delivered immediately to the application without stream reordering or blocking on out-of-order frames.
-- **Automatic Retransmissions (ARQ)**: Outgoing packets are automatically acknowledged. If an ACK is not received within the timeout window, the packet is resent up to $N$ times (default: 20) before being dropped.
+- **Single-Packet Transmission (No Retries)**: Packets are transmitted exactly **once with no retries**. Outdated commands are never retransmitted, preventing latency buildup in real-time control applications (e.g. quadcopter flight controls).
+- **Acknowledgment Checking**: Even though packets are sent only once, the receiver still generates acknowledgments (ACKs) and the sender still checks and tracks incoming ACKs to verify delivery and monitor link health. If an ACK is not received within the timeout window, the packet is cleared without retransmission.
 - **Strict Packet Bounds (No Splitting)**: Packets cannot be fragmented across multiple RF frames. Payloads exceeding the single CC1101 packet limit (`ACK_MAX_PAYLOAD_SIZE = 57` bytes) raise an error (`Error::PAYLOAD_TOO_LARGE`) and are rejected.
-- **Duplicate Suppression**: Re-transmitted packets resulting from lost ACKs are acknowledged to halt peer retries, while duplicate payloads are filtered to prevent redundant processing.
 - **Multicore Safe**: Protocol background tasks (`update()`) run concurrently on RP2040 Core 1 while the main application logic runs on Core 0, synchronized via recursive mutexes (`ScopedMutexRecursive`).
 - **Object-Oriented Inheritance**: Inherits directly from `CC1101`, and its packet header inherits from `CC1101::PacketHeader`.
 
@@ -25,10 +25,10 @@ High-performance, connectionless, and unsequenced datagram transport layer with 
 | **Model** | Raw RF Link Layer | Connectionless Datagram (UDP + ACK) | Connection-Oriented Stream (TCP) |
 | **Handshake** | None | None (Connectionless) | 3-Way Handshake (`SYN`/`SYN-ACK`/`ACK`) |
 | **Sequencing** | None | Unsequenced | Sequenced & Sorted |
-| **Acknowledgments** | None | Automatic per-packet ACK | Automatic sequenced ACK |
-| **Retransmissions** | None | Automatic (up to $N$ retries) | Automatic (up to $N$ retries) |
+| **Transmissions** | Single-shot | **Single-shot (No retries)** | Multi-attempt automatic retransmission |
+| **Acknowledgments** | None | **Automatic per-packet ACK & tracking** | Automatic sequenced ACK |
 | **Fragmentation** | None | **None** (Rejects packets > 57 bytes) | Transparent (Up to 1022 bytes payload) |
-| **Typical Use** | Broadcast / Low-level | Drones, RC flight, Real-time telemetry | Large telemetry, Firmware / Config transfer |
+| **Typical Use** | Broadcast / Low-level | Drones, RC flight, High-rate control loops | Large telemetry, Firmware / Config transfer |
 
 ---
 
@@ -41,7 +41,8 @@ High-performance, connectionless, and unsequenced datagram transport layer with 
 │                                 │       │                                 │
 │  - radio.send(rx_addr, msg)     │       │  while (true) {                 │
 │  - radio.receive(msg, timeout)  │       │      radio.update();            │
-│  - radio.is_idle()              │       │  }                              │
+│  - radio.was_last_packet_acked()│       │  }                              │
+│  - radio.is_idle()              │       │                                 │
 └────────────────┬────────────────┘       └────────────────┬────────────────┘
                  │                                         │
                  └───────────────┬─────────────────────────┘
@@ -104,7 +105,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 ### Constants & Limits
 
 - `ACK_MAX_PAYLOAD_SIZE`: `57` bytes (maximum user payload capacity in a single CC1101 packet).
-- `ACK_CC1101_MAX_RETRIES`: `20` (default retry limit before dropping an unacknowledged packet).
+- `ACK_CC1101_DEFAULT_TIMEOUT_MS`: `20` ms (default ACK check timeout window).
 
 ### Data Structures
 
@@ -123,7 +124,7 @@ enum class Error : uint8_t
     PAYLOAD_TOO_LARGE,      // Attempted to send payload > ACK_MAX_PAYLOAD_SIZE
     INVALID_DESTINATION,    // Destination address is 0x00
     TRANSMIT_FAILED,        // Physical transmission failed
-    RETRY_LIMIT_EXCEEDED    // Dropped packet after retries exhausted
+    ACK_TIMEOUT             // No ACK received within timeout window (packet not retried)
 };
 ```
 
@@ -144,25 +145,29 @@ bool send(const Msg &msg);
 bool send(uint8_t rx_addr, const void *data, uint8_t length);
 bool send(const void *data, uint8_t length);
 ```
-Queues a datagram for transmission with automatic retransmissions. Returns `true` on success, or `false` if `length > ACK_MAX_PAYLOAD_SIZE` (with `LogLevel::ERROR` logging).
+Queues a datagram for single-shot transmission (no retries). Returns `true` on success, or `false` if `length > ACK_MAX_PAYLOAD_SIZE`.
 
 #### Reception
 ```cpp
 bool receive(Msg &msg, uint32_t timeout_ms = 0);
 ```
-Extracts the next received datagram from the RX queue. Returns `true` if available, `false` on timeout.
+Extracts the next received datagram from the RX queue. Automatically sends an ACK back to the transmitter. Returns `true` if available, `false` on timeout.
 
-#### Status & State
+#### Acknowledgment Checking & Status
 ```cpp
 bool update();                      // Protocol tick function, call in Core 1 loop
 bool have_data();                   // Returns true if received datagrams are queued
-bool is_idle();                     // Returns true if all TX packets and ACKs have cleared
+bool is_idle();                     // Returns true if TX queue is empty and no ACK is pending
+bool is_tx_idle();                  // Returns true if physical transmit queue is empty
+bool is_ack_pending();              // Returns true if a packet is currently waiting for an ACK
+bool was_last_packet_acked() const; // Returns true if the last transmitted packet was acknowledged
+uint16_t get_last_acked_id() const; // Returns the ID of the last acknowledged packet
+void set_ack_timeout_ms(uint32_t);  // Sets the timeout window for checking ACKs (default 20ms)
+uint32_t get_ack_timeout_ms() const;// Returns current ACK timeout window in ms
 void clear_rx();                    // Clears received queue
-void clear_tx();                    // Clears pending TX queue
+void clear_tx();                    // Clears pending TX queue and awaiting ACK list
 void set_target_address(uint8_t a); // Sets default destination address
 uint8_t get_target_address() const;
-void set_max_retries(uint8_t r);    // Sets retry limit (default 20)
-uint8_t get_max_retries() const;
 Error get_last_error();             // Returns and clears last error code
 bool is_connected();                // Returns true if target address is configured
 ```
@@ -212,6 +217,7 @@ int main()
     {
         if (radio.is_idle())
         {
+            // Previous packet was acknowledged or cleared (no retries)
             radio.send(&cmd, sizeof(cmd));
         }
         sleep_ms(10);
@@ -254,6 +260,7 @@ int main()
         {
             if (radio.receive(msg, 10))
             {
+                // Receiver automatically transmitted ACK back to sender
                 printf("Received %u bytes from 0x%02X (RSSI: %d dBm)\n",
                        msg.length, msg.sender_addr, msg.rssi);
             }

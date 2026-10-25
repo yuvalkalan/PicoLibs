@@ -57,6 +57,7 @@ set(MY_LIBRARIES
         WS2812
         HighPIO
         PID
+        ST7789
 )
 
 foreach(LIB_NAME IN LISTS MY_LIBRARIES)

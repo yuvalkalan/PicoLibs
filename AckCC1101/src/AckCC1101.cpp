@@ -44,7 +44,7 @@ void AckCC1101::calibrate_tx_speed()
 bool AckCC1101::can_transmit()
 {
     ScopedMutexRecursive lock(&ack_cc1101_mutex);
-    if (m_sending_packets.empty() && m_pending_acks.empty())
+    if (m_tx_queue.empty() && m_pending_acks.empty())
         return false;
 
     bool rto_expired = (get_absolute_time() - m_last_transmit_us) >= ACK_CC1101_RTO_FACTOR * m_tx_timeout_us;
@@ -93,24 +93,26 @@ bool AckCC1101::send(uint8_t rx_addr, const Msg &msg)
         return false;
     }
 
-    OutgoingPacketHandler handler;
-    handler.packet.header.rx_addr = dest;
-    handler.packet.header.tx_addr = m_address;
-    handler.packet.header.flags.ack = false;
-    handler.packet.header.id = ++m_next_packet_id;
+    AckPacket packet;
+    packet.header.rx_addr = dest;
+    packet.header.tx_addr = m_address;
+    packet.header.flags.ack = false;
+    packet.header.id = ++m_next_packet_id;
     if (m_next_packet_id == 0)
         m_next_packet_id = 1;
 
-    handler.packet.header.length = (sizeof(AckPacketHeader) - 1) + msg.length;
+    packet.header.length = (sizeof(AckPacketHeader) - 1) + msg.length;
     if (msg.length > 0)
     {
-        memcpy(handler.packet.payload, msg.data, msg.length);
+        memcpy(packet.payload, msg.data, msg.length);
     }
-    handler.retries = 0;
 
-    m_sending_packets[handler.packet.header.id] = handler;
-    Logger::print(LogLevel::TRACE, "AckCC1101: Queued packet ID %u to 0x%02X (%u bytes)\n",
-                  handler.packet.header.id, dest, msg.length);
+    m_tx_queue.push(packet);
+    m_last_sent_id = packet.header.id;
+    m_last_sent_acked = false;
+
+    Logger::print(LogLevel::TRACE, "AckCC1101: Queued single-shot packet ID %u to 0x%02X (%u bytes)\n",
+                  packet.header.id, dest, msg.length);
     return true;
 }
 
@@ -181,12 +183,17 @@ bool AckCC1101::update_rx()
             // Check if received packet is an ACK response
             if (packet.header.flags.ack)
             {
-                auto it = m_sending_packets.find(packet.header.id);
-                if (it != m_sending_packets.end())
+                auto it = m_awaiting_acks.find(packet.header.id);
+                if (it != m_awaiting_acks.end())
                 {
                     Logger::print(LogLevel::TRACE, "AckCC1101: rx ACK for packet ID %u\n", packet.header.id);
-                    m_sending_packets.erase(it);
+                    m_awaiting_acks.erase(it);
                     m_last_ack_us = get_absolute_time();
+                    m_last_acked_id = packet.header.id;
+                    if (packet.header.id == m_last_sent_id)
+                    {
+                        m_last_sent_acked = true;
+                    }
                 }
                 else
                 {
@@ -242,10 +249,29 @@ bool AckCC1101::update_rx()
 bool AckCC1101::update_tx()
 {
     ScopedMutexRecursive lock(&ack_cc1101_mutex);
+
+    // 1. Check for expired awaiting ACKs (packets sent once with no retries)
+    absolute_time_t now = get_absolute_time();
+    for (auto it = m_awaiting_acks.begin(); it != m_awaiting_acks.end();)
+    {
+        if (absolute_time_diff_us(it->second.sent_time, now) >= (int64_t)m_ack_timeout_us)
+        {
+            Logger::print(LogLevel::DEBUG,
+                          "AckCC1101: Packet ID %u to 0x%02X timed out without ACK. Cleared (no retries).\n",
+                          it->first, it->second.rx_addr);
+            m_last_error = Error::ACK_TIMEOUT;
+            it = m_awaiting_acks.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+
     if (!can_transmit())
         return true;
 
-    // Drain high-priority ACK queue first
+    // 2. Drain high-priority ACK queue first
     fstxon_workmode();
     bool rssi_low_flag = m_rx_power_dbm < CC1101_RSSI_TARGET_BOTTOM;
     bool rssi_high_flag = m_rx_power_dbm > CC1101_RSSI_TARGET_TOP;
@@ -268,31 +294,26 @@ bool AckCC1101::update_tx()
     }
     m_pending_acks.clear();
 
-    // Transmit or retransmit unacknowledged DATA packets
-    for (auto it = m_sending_packets.begin(); it != m_sending_packets.end();)
+    // 3. Transmit queued DATA packets exactly ONCE (no retries)
+    while (!m_tx_queue.empty())
     {
-        if (it->second.retries >= m_max_retries)
-        {
-            Logger::print(LogLevel::ERROR,
-                          "AckCC1101: Packet ID %u to 0x%02X dropped after %u retries without ACK.\n",
-                          it->first, it->second.packet.header.rx_addr, m_max_retries);
-            m_last_error = Error::RETRY_LIMIT_EXCEEDED;
-            it = m_sending_packets.erase(it);
-        }
-        else
-        {
-            Logger::print(LogLevel::TRACE, "AckCC1101: tx packet ID %u (try %u/%u)\n",
-                          it->first, it->second.retries + 1, m_max_retries);
-            it->second.packet.header.flags.rssi_low = rssi_low_flag;
-            it->second.packet.header.flags.rssi_high = rssi_high_flag;
-            send_packet((Packet &)(it->second.packet));
-            m_last_transmit_us = get_absolute_time();
-            it->second.retries++;
-            ++it;
-        }
+        AckPacket packet = m_tx_queue.front();
+        m_tx_queue.pop();
+
+        packet.header.flags.rssi_low = rssi_low_flag;
+        packet.header.flags.rssi_high = rssi_high_flag;
+
+        Logger::print(LogLevel::TRACE, "AckCC1101: tx packet ID %u to 0x%02X (single-shot, no retries)\n",
+                      packet.header.id, packet.header.rx_addr);
+
+        send_packet((Packet &)packet);
+        m_last_transmit_us = get_absolute_time();
+
+        // Register packet into awaiting ACKs map with timestamp
+        m_awaiting_acks[packet.header.id] = {packet.header.rx_addr, get_absolute_time()};
+        wait_finish_tx();
     }
 
-    wait_finish_tx();
     receive_workmode();
     return true;
 }
@@ -312,7 +333,29 @@ bool AckCC1101::have_data()
 bool AckCC1101::is_idle()
 {
     ScopedMutexRecursive lock(&ack_cc1101_mutex);
-    return m_sending_packets.empty() && m_pending_acks.empty();
+    return m_tx_queue.empty() && m_pending_acks.empty() && m_awaiting_acks.empty();
+}
+
+bool AckCC1101::is_tx_idle()
+{
+    ScopedMutexRecursive lock(&ack_cc1101_mutex);
+    return m_tx_queue.empty() && m_pending_acks.empty();
+}
+
+bool AckCC1101::is_ack_pending()
+{
+    ScopedMutexRecursive lock(&ack_cc1101_mutex);
+    return !m_awaiting_acks.empty();
+}
+
+bool AckCC1101::was_last_packet_acked() const
+{
+    return m_last_sent_acked;
+}
+
+uint16_t AckCC1101::get_last_acked_id() const
+{
+    return m_last_acked_id;
 }
 
 void AckCC1101::clear_rx()
@@ -325,8 +368,10 @@ void AckCC1101::clear_rx()
 void AckCC1101::clear_tx()
 {
     ScopedMutexRecursive lock(&ack_cc1101_mutex);
-    m_sending_packets.clear();
+    while (!m_tx_queue.empty())
+        m_tx_queue.pop();
     m_pending_acks.clear();
+    m_awaiting_acks.clear();
 }
 
 void AckCC1101::set_target_address(uint8_t target_addr)
@@ -340,15 +385,15 @@ uint8_t AckCC1101::get_target_address() const
     return m_target_addr;
 }
 
-void AckCC1101::set_max_retries(uint8_t retries)
+void AckCC1101::set_ack_timeout_ms(uint32_t timeout_ms)
 {
     ScopedMutexRecursive lock(&ack_cc1101_mutex);
-    m_max_retries = retries;
+    m_ack_timeout_us = timeout_ms * 1000;
 }
 
-uint8_t AckCC1101::get_max_retries() const
+uint32_t AckCC1101::get_ack_timeout_ms() const
 {
-    return m_max_retries;
+    return m_ack_timeout_us / 1000;
 }
 
 AckCC1101::Error AckCC1101::get_last_error()
