@@ -1,13 +1,13 @@
-#include "ConnectCC1101.h"
+#include "TCPCC1101.h"
 
-auto_init_recursive_mutex(cc1101_mutex);
+auto_init_recursive_mutex(TCP_cc1101_mutex);
 
 ;
-ConnectCC1101::ConnectCC1101(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi, uint gdo2, uint gdo0, uint8_t freq, uint8_t mode, uint8_t channel, uint8_t address) : CC1101(spi, miso, csn, sck, mosi, gdo2, gdo0, freq, mode, channel, address)
+TCPCC1101::TCPCC1101(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi, uint gdo2, uint gdo0, uint8_t freq, uint8_t mode, uint8_t channel, uint8_t address) : CC1101(spi, miso, csn, sck, mosi, gdo2, gdo0, freq, mode, channel, address)
 {
 }
 
-void ConnectCC1101::init()
+void TCPCC1101::init()
 {
 
     CC1101::init();
@@ -15,34 +15,34 @@ void ConnectCC1101::init()
     calibrate_tx_speed();
 }
 
-bool ConnectCC1101::is_connected()
+bool TCPCC1101::is_connected()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     return m_rx_addr != 0;
 }
 
-bool ConnectCC1101::is_idle()
+bool TCPCC1101::is_idle()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     return m_sending_packets.empty() && m_received_packets.empty() && m_pending_acks.empty();
 }
 
-bool ConnectCC1101::have_data()
+bool TCPCC1101::have_data()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     return !m_received_packets.empty();
 }
 
-void ConnectCC1101::clear_rx()
+void TCPCC1101::clear_rx()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     m_msg_length = 0;
     m_received_packets.clear();
 }
 
-bool ConnectCC1101::can_transmit()
+bool TCPCC1101::can_transmit()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     // check if have something to transmit
     if (m_sending_packets.empty() && m_pending_acks.empty())
         return false;
@@ -52,9 +52,9 @@ bool ConnectCC1101::can_transmit()
     return rto_expired && tx_timeout;
 }
 
-void ConnectCC1101::calibrate_tx_speed()
+void TCPCC1101::calibrate_tx_speed()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     // fill the tx buffer with blob and mesure time
     Packet packet;
     packet.header.length = CC1101_MAX_PACKET_LENGTH;
@@ -71,9 +71,9 @@ void ConnectCC1101::calibrate_tx_speed()
     Logger::print(LogLevel::DEBUG, "tx timeout: %d us\n", m_tx_timeout_us);
 }
 
-uint16_t ConnectCC1101::check_bytes_received()
+uint16_t TCPCC1101::check_bytes_received()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     if (m_received_packets.empty())
     {
         return 0;
@@ -99,9 +99,9 @@ uint16_t ConnectCC1101::check_bytes_received()
     return bytes_received;
 }
 
-void ConnectCC1101::send(Msg &msg)
+void TCPCC1101::send(Msg &msg)
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
 
     // split msg to packets
     // first send msg length
@@ -144,7 +144,7 @@ void ConnectCC1101::send(Msg &msg)
     // }
 }
 
-bool ConnectCC1101::receive(Msg &msg, uint32_t timeout_ms)
+bool TCPCC1101::receive(Msg &msg, uint32_t timeout_ms)
 {
     // wait for packets and reassemble msg
     uint32_t start_time = to_ms_since_boot(get_absolute_time());
@@ -157,13 +157,13 @@ bool ConnectCC1101::receive(Msg &msg, uint32_t timeout_ms)
     }
     if (!m_msg_length || bytes_received < m_msg_length)
     {
-        ScopedMutexRecursive lock(&cc1101_mutex);
+        ScopedMutexRecursive lock(&TCP_cc1101_mutex);
         clear_rx();
         return false;
     }
     // reassemble msg
 
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     std::vector<TCPPacket> sorted_packets; // create a vector of received packets for sorting
     for (auto &entry : m_received_packets)
     {
@@ -196,10 +196,10 @@ bool ConnectCC1101::receive(Msg &msg, uint32_t timeout_ms)
     return true;
 }
 
-void ConnectCC1101::update_tx_power(TCPPacket &packet)
+void TCPCC1101::update_tx_power(TCPPacket &packet)
 {
     return;
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     auto current_tx_power = m_tx_power_dbm;
     if (packet.header.flags.rssi_low)
     {
@@ -218,9 +218,9 @@ void ConnectCC1101::update_tx_power(TCPPacket &packet)
     }
 }
 
-bool ConnectCC1101::update_rx()
+bool TCPCC1101::update_rx()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     // check for received packets, wait for a short time if no packets are received, and resend pending packets if their RTO has expired
     while (packet_available())
     {
@@ -283,9 +283,9 @@ bool ConnectCC1101::update_rx()
     return true;
 }
 
-bool ConnectCC1101::update_tx()
+bool TCPCC1101::update_tx()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     // send pending packets
     if (!can_transmit())
         return true;
@@ -356,16 +356,16 @@ bool ConnectCC1101::update_tx()
     return true;
 }
 
-bool ConnectCC1101::update()
+bool TCPCC1101::update()
 {
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     return update_rx() && update_tx();
 }
 
-bool ConnectCC1101::connect(uint8_t rx_addr, uint32_t timeout_ms)
+bool TCPCC1101::connect(uint8_t rx_addr, uint32_t timeout_ms)
 {
     {
-        ScopedMutexRecursive lock(&cc1101_mutex);
+        ScopedMutexRecursive lock(&TCP_cc1101_mutex);
         // clear data
         m_syn = get_rand_32();
         m_rx_addr = 0;
@@ -392,7 +392,7 @@ bool ConnectCC1101::connect(uint8_t rx_addr, uint32_t timeout_ms)
     while (to_ms_since_boot(get_absolute_time()) - start_time < timeout_ms)
     {
         {
-            ScopedMutexRecursive lock(&cc1101_mutex);
+            ScopedMutexRecursive lock(&TCP_cc1101_mutex);
             if (packet_available())
             {
                 TCPPacket recv_packet;
@@ -425,7 +425,7 @@ bool ConnectCC1101::connect(uint8_t rx_addr, uint32_t timeout_ms)
     }
 
     {
-        ScopedMutexRecursive lock(&cc1101_mutex);
+        ScopedMutexRecursive lock(&TCP_cc1101_mutex);
         // send ACK packet ----------------------------------------------------------------------------
         TCPPacket ack_packet;
         ack_packet.header.length = sizeof(TCPPacketHeader);
@@ -445,7 +445,7 @@ bool ConnectCC1101::connect(uint8_t rx_addr, uint32_t timeout_ms)
     return true;
 }
 
-bool ConnectCC1101::accept(uint32_t timeout_ms)
+bool TCPCC1101::accept(uint32_t timeout_ms)
 {
     // wait for syn packet ------------------------------------------------------------------------
     bool syn_received = false;
@@ -454,7 +454,7 @@ bool ConnectCC1101::accept(uint32_t timeout_ms)
     while (to_ms_since_boot(get_absolute_time()) - start_time < timeout_ms)
     {
         {
-            ScopedMutexRecursive lock(&cc1101_mutex);
+            ScopedMutexRecursive lock(&TCP_cc1101_mutex);
             if (packet_available())
             {
                 TCPPacket recv_packet;
@@ -480,7 +480,7 @@ bool ConnectCC1101::accept(uint32_t timeout_ms)
     if (!syn_received)
     {
         Logger::print(LogLevel::WEAK_WARNING, "Connection failed: SYN timeout\n");
-        ScopedMutexRecursive lock(&cc1101_mutex);
+        ScopedMutexRecursive lock(&TCP_cc1101_mutex);
         m_rx_addr = 0;
         return false;
     }
@@ -488,7 +488,7 @@ bool ConnectCC1101::accept(uint32_t timeout_ms)
     // send SYN-ACK packet ------------------------------------------------------------------------
 
     {
-        ScopedMutexRecursive lock(&cc1101_mutex);
+        ScopedMutexRecursive lock(&TCP_cc1101_mutex);
         m_syn = get_rand_32();
         TCPPacket syn_ack_packet;
         syn_ack_packet.header.length = sizeof(TCPPacketHeader);
@@ -508,7 +508,7 @@ bool ConnectCC1101::accept(uint32_t timeout_ms)
     while (to_ms_since_boot(get_absolute_time()) - start_time < timeout_ms)
     {
         {
-            ScopedMutexRecursive lock(&cc1101_mutex);
+            ScopedMutexRecursive lock(&TCP_cc1101_mutex);
             if (packet_available())
             {
                 TCPPacket ack_packet;
@@ -535,15 +535,15 @@ bool ConnectCC1101::accept(uint32_t timeout_ms)
         }
     }
     Logger::print(LogLevel::WEAK_WARNING, "Connection failed: ACK timeout\n");
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
     m_rx_addr = 0;
     return false;
 }
 
-void ConnectCC1101::disconnect()
+void TCPCC1101::disconnect()
 {
     Logger::print(LogLevel::DEBUG, "Disconnecting...\n");
-    ScopedMutexRecursive lock(&cc1101_mutex);
+    ScopedMutexRecursive lock(&TCP_cc1101_mutex);
 
     // reset connection variables
     m_rx_addr = 0;

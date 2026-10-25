@@ -6,7 +6,7 @@ High-performance, modern C++ libraries for the Raspberry Pi Pico and Pico 2 (RP2
 
 ## Overview
 
-**PicoLibs** is a modular collection of 19 optimized, production-ready C++ libraries for robotics, autonomous drones, long-range RF communications, digital motor actuation, navigation, and hardware management.
+**PicoLibs** is a modular collection of 20 optimized, production-ready C++ libraries for robotics, autonomous drones, long-range RF communications, digital motor actuation, navigation, and hardware management.
 
 Every library in this repository is designed with:
 - **Zero-Copy & Non-Blocking Architectures**: Heavy use of RP2040/RP2350 Programmable I/O (PIO) and Direct Memory Access (DMA) to liberate CPU cores for control algorithms.
@@ -34,7 +34,8 @@ The repository is organized into five functional domains:
 | Library | Description | Key Peripherals |
 | :--- | :--- | :--- |
 | [**CC1101**](CC1101/README.md) | Texas Instruments Sub-1GHz RF transceiver (315/434/868/915 MHz) with packet engine and hardware filtering. | SPI, GPIO |
-| [**ConnectCC1101**](ConnectCC1101/README.md) | Reliable TCP-like transport layer over CC1101 featuring 3-way handshakes, fragmentation, and automatic retransmissions. | SPI, Multicore |
+| [**TCPCC1101**](TCPCC1101/README.md) | Reliable TCP-like transport layer over CC1101 featuring 3-way handshakes, fragmentation, and automatic retransmissions. | SPI, Multicore |
+| [**AckCC1101**](AckCC1101/README.md) | Connectionless, unsequenced datagram protocol over CC1101 with automatic ACK/ARQ retransmissions and strict packet bounds. | SPI, Multicore |
 | [**E01C2G4M27D**](E01C2G4M27D/README.md) | High-power 2.4GHz nRF24L01+ transceiver with PA+LNA front-end and Enhanced ShockBurst™ protocol. | SPI, GPIO |
 
 ### 3. Navigation & Analog Sensing
@@ -73,7 +74,8 @@ PicoLibs components are designed to cooperate synergistically:
 ```mermaid
 graph TD
     subgraph Communications
-        ConnectCC1101 --> CC1101
+        TCPCC1101 --> CC1101
+        AckCC1101 --> CC1101
         CC1101 --> HighSPI
         CC1101 --> Logger
         E01C2G4M27D --> HighSPI
@@ -93,7 +95,8 @@ graph TD
 
     subgraph System
         Logger --> MultiCore
-        ConnectCC1101 --> MultiCore
+        TCPCC1101 --> MultiCore
+        AckCC1101 --> MultiCore
         UniqueID --> Logger
     end
 ```

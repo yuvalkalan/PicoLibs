@@ -8,7 +8,7 @@ High-performance driver for Texas Instruments CC1101 Sub-1GHz RF Transceiver on 
 
 The **CC1101** library provides a full-featured packet-based radio driver over SPI. It inherits from `HighSPI` and handles register configuration, frequency synthesizers, modulation formats (GFSK, MSK, OOK), hardware address filtering, automated CRC verification, RSSI calculation, and FIFO overflow recovery.
 
-It also serves as the physical link layer for `ConnectCC1101` (reliable connection-oriented transport).
+It also serves as the physical link layer for `TCPCC1101` (reliable connection-oriented transport) and `AckCC1101` (connectionless acknowledged datagram transport).
 
 ## Features
 

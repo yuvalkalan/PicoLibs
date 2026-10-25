@@ -14,7 +14,7 @@
 #define CC1101_TEMP_ADC_MV 3.225 // 3.3V/1023 . mV pro digit
 #define CC1101_TEMP_CELS_CO 2.47 // Temperature coefficient 2.47mV per Grad Celsius
 
-#define CC1101_MAX_PACKET_LENGTH 62
+#define CC1101_MAX_PACKET_LENGTH 62 // 64 bytes minus one for length and one for rx address field = 62 bytes
 #define CC1101_PATABLE_SIZE 8
 #define CC1101_TX_MIN_POWER -30
 #define CC1101_TX_MAX_POWER 10

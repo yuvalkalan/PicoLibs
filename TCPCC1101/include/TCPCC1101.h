@@ -1,6 +1,6 @@
 /**
- * ConnectCC1101 is a reliable, connection-oriented transport layer built on top of your base CC1101 driver.
- *  It implements a TCP-like protocol over Sub-GHz RF, handling 3-way handshakes (SYN → SYN-ACK → ACK),
+ * TCPCC1101 is a reliable, connection-oriented transport layer built on top of your base CC1101 driver.
+ *  It implements a TCP-like protocol over Sub-GHz RF, handling 3-way handshakes (SYN -> SYN-ACK -> ACK),
  *  message fragmentation and reassembly (up to 1022 bytes of payload), automatic retransmissions,
  *  and closed-loop TX power control based on RSSI feedback.
  */
@@ -18,7 +18,7 @@
 #define TCP_TRANSMIT_TIMEOUT_FACTOR 3
 #define TCP_RTO_FACTOR TCP_TRANSMIT_TIMEOUT_FACTOR * 2 // retransmission timeout
 
-class ConnectCC1101 : public CC1101
+class TCPCC1101 : public CC1101
 {
 private:
     struct __attribute__((packed)) TCPFlags
@@ -58,11 +58,11 @@ private:
 public:
     /**
      * @brief User-level message container supporting large payloads (up to MAX_MSG_SIZE bytes)
-     *        which are transparently fragmented and reassembled by ConnectCC1101.
+     *        which are transparently fragmented and reassembled by TCPCC1101.
      */
     struct __attribute__((packed)) Msg
     {
-        uint16_t length;                                ///< Length of data payload in bytes
+        uint16_t length;                                   ///< Length of data payload in bytes
         uint8_t data[MAX_MSG_SIZE - sizeof(length)] = {0}; ///< Raw data bytes
     };
 
@@ -162,7 +162,7 @@ public:
 
 public:
     /**
-     * @brief Constructs a ConnectCC1101 reliable transport layer instance.
+     * @brief Constructs a TCPCC1101 reliable transport layer instance.
      * @param spi Hardware SPI instance pointer.
      * @param miso GPIO pin for MISO.
      * @param csn GPIO pin for CSn.
@@ -175,5 +175,5 @@ public:
      * @param channel RF channel number.
      * @param address Node device address.
      */
-    ConnectCC1101(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi, uint gdo2, uint gdo0, uint8_t freq, uint8_t mode, uint8_t channel, uint8_t address);
+    TCPCC1101(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi, uint gdo2, uint gdo0, uint8_t freq, uint8_t mode, uint8_t channel, uint8_t address);
 };

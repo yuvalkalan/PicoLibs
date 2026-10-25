@@ -2,7 +2,7 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
-#include "ConnectCC1101.h"
+#include "TCPCC1101.h"
 
 // Hardware pin mapping for CC1101 SPI bus
 const uint PIN_MISO = 16;
@@ -15,7 +15,7 @@ const uint PIN_GDO0 = 21;
 const uint8_t LOCAL_ADDR  = 0x01;
 const uint8_t SERVER_ADDR = 0x02;
 
-ConnectCC1101 radio(spi0, PIN_MISO, PIN_CSN, PIN_SCK, PIN_MOSI, PIN_GDO2, PIN_GDO0,
+TCPCC1101 radio(spi0, PIN_MISO, PIN_CSN, PIN_SCK, PIN_MOSI, PIN_GDO2, PIN_GDO0,
                     CC1101_FREQ_434MHZ, 0x05, 0x00, LOCAL_ADDR);
 
 // Core 1 continuously processes protocol ACKs, retransmissions, and incoming packets
@@ -36,7 +36,7 @@ int main()
     stdio_init_all();
     sleep_ms(2000);
 
-    printf("Starting ConnectCC1101 reliable transport example...\n");
+    printf("Starting TCPCC1101 reliable transport example...\n");
     radio.init();
 
     multicore_launch_core1(core1_worker);
@@ -55,7 +55,7 @@ int main()
     {
         if (radio.is_idle())
         {
-            ConnectCC1101::Msg tx_msg;
+            TCPCC1101::Msg tx_msg;
             char buffer[256];
             snprintf(buffer, sizeof(buffer),
                      "Fragmented Message #%d: The quick brown fox jumps over the lazy dog. "
@@ -75,7 +75,7 @@ int main()
         // Check if any incoming messages have arrived from server
         if (radio.have_data())
         {
-            ConnectCC1101::Msg rx_msg;
+            TCPCC1101::Msg rx_msg;
             if (radio.receive(rx_msg, 2000))
             {
                 printf("[RX] Received reassembled message (%u bytes): %s\n",

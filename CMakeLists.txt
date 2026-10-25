@@ -38,7 +38,8 @@ pico_sdk_init()
 
 set(MY_LIBRARIES
         CC1101
-        ConnectCC1101
+        TCPCC1101
+        AckCC1101
         SerialIn
         UniqueID
         HighFlash

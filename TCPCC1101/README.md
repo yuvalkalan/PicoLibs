@@ -1,4 +1,4 @@
-# ConnectCC1101
+# TCPCC1101
 
 Reliable, connection-oriented transport layer (TCP-over-RF) built on top of the CC1101 driver for Raspberry Pi Pico (RP2040 / RP2350).
 
@@ -6,7 +6,7 @@ Reliable, connection-oriented transport layer (TCP-over-RF) built on top of the 
 
 ## Overview
 
-While raw Sub-GHz RF is lossy and packet-size limited (64-byte FIFO), **ConnectCC1101** implements a complete TCP-like stateful protocol over the air. It features:
+While raw Sub-GHz RF is lossy and packet-size limited (64-byte FIFO), **TCPCC1101** implements a complete TCP-like stateful protocol over the air. It features:
 - **3-Way Handshake**: Connection setup (`SYN` $\rightarrow$ `SYN-ACK` $\rightarrow$ `ACK`).
 - **Large Message Fragmentation & Reassembly**: Supports messages up to 1022 bytes of payload (`MAX_MSG_SIZE = 1024`), transparently splitting them across multiple RF frames.
 - **Reliable In-Order Delivery**: Sequence numbering (`SYN`/`ACK`), selective retransmission, duplicate rejection, and sorting buffer.
@@ -34,7 +34,7 @@ While raw Sub-GHz RF is lossy and packet-size limited (64-byte FIFO), **ConnectC
                                  │
                                  ▼
                      ┌───────────────────────┐
-                     │   ConnectCC1101       │
+                     │   TCPCC1101       │
                      │   Packet Queues, ACKs │
                      │   CC1101 Hardware SPI │
                      └───────────────────────┘
@@ -66,10 +66,10 @@ GPIO 21             <---------  GDO0
 Add the library to your `CMakeLists.txt`:
 
 ```cmake
-add_subdirectory(ConnectCC1101)
+add_subdirectory(TCPCC1101)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-    ConnectCC1101
+    TCPCC1101
     CC1101
     HighSPI
     Logger
@@ -98,7 +98,7 @@ struct __attribute__((packed)) Msg
 ### Constructor
 
 ```cpp
-ConnectCC1101(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi,
+TCPCC1101(spi_inst_t *spi, uint miso, uint csn, uint sck, uint mosi,
               uint gdo2, uint gdo0, uint8_t freq, uint8_t mode,
               uint8_t channel, uint8_t address);
 ```
@@ -164,9 +164,9 @@ Executes protocol state machine processing: checks for received packets, generat
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
-#include "ConnectCC1101.h"
+#include "TCPCC1101.h"
 
-ConnectCC1101 radio(spi0, 16, 17, 18, 19, 20, 21,
+TCPCC1101 radio(spi0, 16, 17, 18, 19, 20, 21,
                     CC1101_FREQ_434MHZ, 0x05, 0x00, 0x01); // Server Address: 0x01
 
 void core1_worker()
@@ -199,7 +199,7 @@ int main()
             {
                 if (radio.have_data())
                 {
-                    ConnectCC1101::Msg msg;
+                    TCPCC1101::Msg msg;
                     if (radio.receive(msg, 3000))
                     {
                         printf("Received (%d bytes): %s\n", msg.length, (char *)msg.data);
@@ -220,9 +220,9 @@ int main()
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
-#include "ConnectCC1101.h"
+#include "TCPCC1101.h"
 
-ConnectCC1101 radio(spi0, 16, 17, 18, 19, 20, 21,
+TCPCC1101 radio(spi0, 16, 17, 18, 19, 20, 21,
                     CC1101_FREQ_434MHZ, 0x05, 0x00, 0x02); // Client Address: 0x02
 
 void core1_worker()
@@ -258,7 +258,7 @@ int main()
     {
         if (radio.is_idle())
         {
-            ConnectCC1101::Msg msg;
+            TCPCC1101::Msg msg;
             char buffer[128];
             snprintf(buffer, sizeof(buffer), "Telemetry packet #%d", counter++);
             msg.length = strlen(buffer) + 1;

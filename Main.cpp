@@ -1,5 +1,5 @@
 // #include "SerialIn.h"
-// #include "ConnectCC1101.h"
+// #include "TCPCC1101.h"
 // #include "UniqueID.h"
 // #include "Logger.h"
 // #include "LedControl.h"
@@ -14,7 +14,7 @@
 // #define SERVER_ADDRESS 0x01
 // #define CLIENT_ADDRESS 0x02
 
-// ConnectCC1101 *g_radio = nullptr;
+// TCPCC1101 *g_radio = nullptr;
 // LedControl led;
 
 // void core1_main()
@@ -37,7 +37,7 @@
 // void run_server()
 // {
 //     Logger::print(LogLevel::DEBUG, "Running server...\n");
-//     ConnectCC1101 radio(CC1101_FREQ_434MHZ, 0x5, 0x00, SERVER_ADDRESS);
+//     TCPCC1101 radio(CC1101_FREQ_434MHZ, 0x5, 0x00, SERVER_ADDRESS);
 //     g_radio = &radio;
 //     while (true)
 //     {
@@ -84,7 +84,7 @@
 // void run_client()
 // {
 //     Logger::print(LogLevel::TRACE, "Running client...\n");
-//     ConnectCC1101 radio(CC1101_FREQ_434MHZ, 0x5, 0x00, CLIENT_ADDRESS);
+//     TCPCC1101 radio(CC1101_FREQ_434MHZ, 0x5, 0x00, CLIENT_ADDRESS);
 //     g_radio = &radio;
 //     while (true)
 //     {
