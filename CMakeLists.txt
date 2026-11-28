@@ -58,6 +58,7 @@ set(MY_LIBRARIES
         HighPIO
         PID
         ST7789
+        Button
 )
 
 foreach(LIB_NAME IN LISTS MY_LIBRARIES)

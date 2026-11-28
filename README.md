@@ -6,7 +6,7 @@ High-performance, modern C++ libraries for the Raspberry Pi Pico and Pico 2 (RP2
 
 ## Overview
 
-**PicoLibs** is a modular collection of 21 optimized, production-ready C++ libraries for robotics, autonomous drones, long-range RF communications, digital motor actuation, navigation, and hardware management.
+**PicoLibs** is a modular collection of 22 optimized, production-ready C++ libraries for robotics, autonomous drones, long-range RF communications, digital motor actuation, navigation, and hardware management.
 
 Every library in this repository is designed with:
 - **Zero-Copy & Non-Blocking Architectures**: Heavy use of RP2040/RP2350 Programmable I/O (PIO) and Direct Memory Access (DMA) to liberate CPU cores for control algorithms.
@@ -65,6 +65,7 @@ The repository is organized into five functional domains:
 | [**LedControl**](LedControl/README.md) | Non-blocking, thread-safe onboard LED blinker for status signaling and heartbeats. | GPIO, Timer |
 | [**WS2812**](WS2812/README.md) | Non-blocking addressable RGB LED (WS2812 / NeoPixel) driver using PIO and DMA with predefined color palettes. | PIO, DMA |
 | [**ST7789**](ST7789/README.md) | High-performance ST7789 TFT LCD driver using HighSPI, non-blocking DMA updates, and dirty-rectangle tracking. | SPI, DMA |
+| [**Button**](Button/README.md) | Interrupt-driven GPIO button driver with hardware alarm debouncing and gesture detection (`CLICK`, `DOUBLE_CLICK`, `LONG_PRESS`). | GPIO, IRQ, Timer |
 
 ---
 
