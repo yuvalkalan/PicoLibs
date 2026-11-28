@@ -38,6 +38,12 @@ int main()
     display.fill_rect(130, 75, 50, 50, MAGENTA);
     display.draw_rect(128, 73, 54, 54, WHITE);
 
+    // Test 1-bit monochrome bitmap like Arduino tft.drawBitmap
+    static const uint8_t heart8x8[] = {
+        0x66, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C, 0x18, 0x00};
+    display.draw_bitmap(90, 130, heart8x8, 8, 8, RED);
+    display.draw_bitmap(105, 130, heart8x8, 8, 8, RED, WHITE);
+
     // Push initial screen to display via DMA
     display.update();
     display.wait_for_update();
@@ -71,11 +77,11 @@ int main()
         // Initiate non-blocking update
         // Only the dirty bounding rectangle containing the changed pixels is transmitted!
         // If an update is called while a previous DMA transfer is running, it will be safely ignored.
+        display.wait_for_update();
         display.update();
-        sleep_ms(30);
+
         // Erase old ball position (modifies only 24x24 rectangle)
         display.fill_circle(ball_x, ball_y, 10, BLACK);
-        display.fill(ST7789Colors::BLACK);
     }
 
     return 0;

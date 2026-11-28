@@ -337,7 +337,74 @@ public:
     void draw_string(int16_t x, int16_t y, const char *str, uint16_t color, uint16_t bg = ST7789Colors::BLACK, uint8_t size = 1);
 
     /**
-     * @brief Copies an array of RGB565 pixels into the buffer.
+     * @brief Draws a 1-bit monochrome bitmap (transparent background), matching Arduino tft.drawBitmap().
+     * @param x Top-left X coordinate.
+     * @param y Top-left Y coordinate.
+     * @param bitmap Pointer to 1-bit per pixel byte array (MSB first, padded to whole bytes per row).
+     * @param w Width of bitmap in pixels.
+     * @param h Height of bitmap in pixels.
+     * @param color Foreground RGB565 color for '1' bits.
      */
-    void draw_bitmap(int16_t x, int16_t y, int16_t w, int16_t h, const uint16_t *bitmap);
+    void draw_bitmap(int16_t x, int16_t y, const uint8_t *bitmap, int16_t w, int16_t h, uint16_t color);
+
+    /**
+     * @brief Draws a 1-bit monochrome bitmap with explicit foreground and background colors, matching Arduino tft.drawBitmap().
+     * @param x Top-left X coordinate.
+     * @param y Top-left Y coordinate.
+     * @param bitmap Pointer to 1-bit per pixel byte array (MSB first, padded to whole bytes per row).
+     * @param w Width of bitmap in pixels.
+     * @param h Height of bitmap in pixels.
+     * @param color Foreground RGB565 color for '1' bits.
+     * @param bg Background RGB565 color for '0' bits.
+     */
+    void draw_bitmap(int16_t x, int16_t y, const uint8_t *bitmap, int16_t w, int16_t h, uint16_t color, uint16_t bg);
+
+    /**
+     * @brief Draws a 1-bit monochrome bitmap with a transparency mask, matching Arduino tft.drawBitmap().
+     * @param x Top-left X coordinate.
+     * @param y Top-left Y coordinate.
+     * @param bitmap Pointer to 1-bit per pixel byte array.
+     * @param mask Pointer to 1-bit per pixel mask byte array ('1' = render, '0' = skip).
+     * @param w Width of bitmap in pixels.
+     * @param h Height of bitmap in pixels.
+     * @param color Foreground RGB565 color.
+     */
+    void draw_bitmap(int16_t x, int16_t y, const uint8_t *bitmap, const uint8_t *mask, int16_t w, int16_t h, uint16_t color);
+
+    /**
+     * @brief Draws a 16-bit RGB565 color bitmap into the buffer.
+     * @param x Top-left X coordinate.
+     * @param y Top-left Y coordinate.
+     * @param bitmap Pointer to array of w * h RGB565 words.
+     * @param w Width of bitmap in pixels.
+     * @param h Height of bitmap in pixels.
+     */
+    void draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h);
+
+    /**
+     * @brief Draws a 16-bit RGB565 color bitmap with a 1-bit transparency mask.
+     * @param x Top-left X coordinate.
+     * @param y Top-left Y coordinate.
+     * @param bitmap Pointer to array of w * h RGB565 words.
+     * @param mask Pointer to 1-bit per pixel mask byte array ('1' = render, '0' = skip).
+     * @param w Width of bitmap in pixels.
+     * @param h Height of bitmap in pixels.
+     */
+    void draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, const uint8_t *mask, int16_t w, int16_t h);
+
+    /**
+     * @brief Overload for 16-bit RGB565 bitmap drawing.
+     */
+    void draw_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h)
+    {
+        draw_rgb_bitmap(x, y, bitmap, w, h);
+    }
+
+    /**
+     * @brief Overload for 16-bit RGB565 bitmap drawing with (x, y, w, h, bitmap) order.
+     */
+    void draw_bitmap(int16_t x, int16_t y, int16_t w, int16_t h, const uint16_t *bitmap)
+    {
+        draw_rgb_bitmap(x, y, bitmap, w, h);
+    }
 };

@@ -773,7 +773,136 @@ void ST7789::draw_string(int16_t x, int16_t y, const char *str, uint16_t color, 
     }
 }
 
-void ST7789::draw_bitmap(int16_t x, int16_t y, int16_t w, int16_t h, const uint16_t *bitmap)
+void ST7789::draw_bitmap(int16_t x, int16_t y, const uint8_t *bitmap, int16_t w, int16_t h, uint16_t color)
+{
+    if (!bitmap || w <= 0 || h <= 0)
+        return;
+
+    int16_t byte_width = (w + 7) / 8;
+    uint8_t b = 0;
+    uint16_t swapped_color = (color >> 8) | (color << 8);
+
+    for (int16_t j = 0; j < h; j++)
+    {
+        int16_t py = y + j;
+        if (py < 0 || py >= m_height)
+            continue;
+
+        uint16_t *row = &m_buffer[(size_t)py * m_width];
+
+        for (int16_t i = 0; i < w; i++)
+        {
+            if (i & 7)
+            {
+                b <<= 1;
+            }
+            else
+            {
+                b = bitmap[j * byte_width + i / 8];
+            }
+
+            if (b & 0x80)
+            {
+                int16_t px = x + i;
+                if (px >= 0 && px < m_width)
+                {
+                    row[px] = swapped_color;
+                }
+            }
+        }
+    }
+
+    mark_dirty(x, y, x + w - 1, y + h - 1);
+}
+
+void ST7789::draw_bitmap(int16_t x, int16_t y, const uint8_t *bitmap, int16_t w, int16_t h, uint16_t color, uint16_t bg)
+{
+    if (!bitmap || w <= 0 || h <= 0)
+        return;
+
+    int16_t byte_width = (w + 7) / 8;
+    uint8_t b = 0;
+    uint16_t swapped_color = (color >> 8) | (color << 8);
+    uint16_t swapped_bg = (bg >> 8) | (bg << 8);
+
+    for (int16_t j = 0; j < h; j++)
+    {
+        int16_t py = y + j;
+        if (py < 0 || py >= m_height)
+            continue;
+
+        uint16_t *row = &m_buffer[(size_t)py * m_width];
+
+        for (int16_t i = 0; i < w; i++)
+        {
+            if (i & 7)
+            {
+                b <<= 1;
+            }
+            else
+            {
+                b = bitmap[j * byte_width + i / 8];
+            }
+
+            int16_t px = x + i;
+            if (px >= 0 && px < m_width)
+            {
+                row[px] = (b & 0x80) ? swapped_color : swapped_bg;
+            }
+        }
+    }
+
+    mark_dirty(x, y, x + w - 1, y + h - 1);
+}
+
+void ST7789::draw_bitmap(int16_t x, int16_t y, const uint8_t *bitmap, const uint8_t *mask, int16_t w, int16_t h, uint16_t color)
+{
+    if (!bitmap || !mask || w <= 0 || h <= 0)
+        return;
+
+    int16_t byte_width = (w + 7) / 8;
+    uint8_t b = 0, m = 0;
+    uint16_t swapped_color = (color >> 8) | (color << 8);
+
+    for (int16_t j = 0; j < h; j++)
+    {
+        int16_t py = y + j;
+        if (py < 0 || py >= m_height)
+            continue;
+
+        uint16_t *row = &m_buffer[(size_t)py * m_width];
+
+        for (int16_t i = 0; i < w; i++)
+        {
+            if (i & 7)
+            {
+                b <<= 1;
+                m <<= 1;
+            }
+            else
+            {
+                b = bitmap[j * byte_width + i / 8];
+                m = mask[j * byte_width + i / 8];
+            }
+
+            if (m & 0x80)
+            {
+                if (b & 0x80)
+                {
+                    int16_t px = x + i;
+                    if (px >= 0 && px < m_width)
+                    {
+                        row[px] = swapped_color;
+                    }
+                }
+            }
+        }
+    }
+
+    mark_dirty(x, y, x + w - 1, y + h - 1);
+}
+
+void ST7789::draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h)
 {
     if (!bitmap || w <= 0 || h <= 0)
         return;
@@ -783,14 +912,62 @@ void ST7789::draw_bitmap(int16_t x, int16_t y, int16_t w, int16_t h, const uint1
         int16_t py = y + row;
         if (py < 0 || py >= m_height)
             continue;
+
+        uint16_t *dst = &m_buffer[(size_t)py * m_width];
+        const uint16_t *src = &bitmap[(size_t)row * w];
+
         for (int16_t col = 0; col < w; ++col)
         {
             int16_t px = x + col;
             if (px < 0 || px >= m_width)
                 continue;
-            uint16_t color = bitmap[row * w + col];
-            m_buffer[(size_t)py * m_width + px] = (color >> 8) | (color << 8);
+            uint16_t color = src[col];
+            dst[px] = (color >> 8) | (color << 8);
         }
     }
+
+    mark_dirty(x, y, x + w - 1, y + h - 1);
+}
+
+void ST7789::draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, const uint8_t *mask, int16_t w, int16_t h)
+{
+    if (!bitmap || !mask || w <= 0 || h <= 0)
+        return;
+
+    int16_t byte_width = (w + 7) / 8;
+    uint8_t m = 0;
+
+    for (int16_t row = 0; row < h; ++row)
+    {
+        int16_t py = y + row;
+        if (py < 0 || py >= m_height)
+            continue;
+
+        uint16_t *dst = &m_buffer[(size_t)py * m_width];
+        const uint16_t *src = &bitmap[(size_t)row * w];
+
+        for (int16_t col = 0; col < w; ++col)
+        {
+            if (col & 7)
+            {
+                m <<= 1;
+            }
+            else
+            {
+                m = mask[row * byte_width + col / 8];
+            }
+
+            if (m & 0x80)
+            {
+                int16_t px = x + col;
+                if (px >= 0 && px < m_width)
+                {
+                    uint16_t color = src[col];
+                    dst[px] = (color >> 8) | (color << 8);
+                }
+            }
+        }
+    }
+
     mark_dirty(x, y, x + w - 1, y + h - 1);
 }

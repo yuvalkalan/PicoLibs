@@ -120,4 +120,8 @@ int main()
 - `draw_circle(x0, y0, r, color)` / `fill_circle(x0, y0, r, color)`
 - `draw_char(x, y, c, color, bg, size)`
 - `draw_string(x, y, str, color, bg, size)`
-- `draw_bitmap(x, y, w, h, bitmap)`
+- `draw_bitmap(x, y, bitmap, w, h, color)`: 1-bit monochrome bitmap (transparent background, Arduino Adafruit-GFX style)
+- `draw_bitmap(x, y, bitmap, w, h, color, bg)`: 1-bit monochrome bitmap with background color
+- `draw_bitmap(x, y, bitmap, mask, w, h, color)`: 1-bit monochrome bitmap with transparency mask
+- `draw_rgb_bitmap(x, y, bitmap, w, h)`: 16-bit RGB565 full-color bitmap
+- `draw_rgb_bitmap(x, y, bitmap, mask, w, h)`: 16-bit RGB565 full-color bitmap with 1-bit mask
